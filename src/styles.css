@@ -8,3 +8,55 @@ main{max-width:1440px;margin:auto;padding:0 5vw 55px}.hero{display:flex;justify-
 
 .optional-label{font-size:10px;color:#8b9a8d;font-weight:normal;margin-left:4px}.comments-area{border-top:1px solid #edf1eb;margin-top:13px;padding-top:12px}.comments-heading{font-size:11px;color:#4b7958}.no-comments{font-size:11px;color:#9aa59b;margin:8px 0}.comment-list{display:grid;gap:7px;margin:9px 0}.comment-item{background:#f6f8f4;border-radius:8px;padding:8px 10px}.comment-item p{font-size:12px;color:#526258;margin:0 0 5px;white-space:pre-wrap;overflow-wrap:anywhere}.comment-item small{font-size:10px;color:#98a398}.comment-form{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}.comment-form input,.comment-form textarea{min-width:0;width:100%;border:1px solid #dfe7dc;border-radius:7px;padding:8px;font:11px 'Gowun Dodum',sans-serif;background:#fff}.comment-form textarea{grid-column:1/-1;resize:vertical;line-height:1.5}.comment-form button{grid-column:1/-1;justify-self:end;border:0;border-radius:7px;background:#e8f2e8;color:#34764e;padding:7px 12px;font-size:11px;font-weight:bold}.comment-form button:disabled{opacity:.6;cursor:wait}.source-line{font-size:11px!important}.source-line a{color:#34815a;text-decoration:underline}.form-note{line-height:1.8}
 @media(max-width:600px){.comment-form{grid-template-columns:1fr}.comment-form textarea,.comment-form button{grid-column:1}}
+
+/* 지도 위 국가별 조사 기록 수 표시 */
+.country-count-marker{background:transparent;border:0}
+.country-count-marker span{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid #287b55;color:#216b49;font: bold 10px Arial,sans-serif;box-shadow:0 1px 5px #253b2c66}
+
+/* v5: 지도 중심 화면 */
+html,body,#root{min-height:100%;height:100%}
+.app-shell{min-height:100vh;display:flex;flex-direction:column}
+.topbar{flex:0 0 66px;height:66px}
+main{width:100%;max-width:none;flex:1;padding:0 18px 14px;display:flex;flex-direction:column}
+.workspace.map-first-workspace{padding-top:8px;display:flex;flex-direction:column;flex:1;min-height:0}
+.map-heading{margin:0 0 8px;align-items:center}
+.map-heading h2{font-size:23px;margin:2px 0}
+.map-heading p{font-size:12px;color:#849187;margin:3px 0}
+.map-first-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;flex:1;min-height:0}
+.map-first-layout.has-selection{grid-template-columns:minmax(0,1fr) 370px}
+.map-first-card{display:flex;flex-direction:column;min-height:0}
+.map-first-wrap{height:auto;min-height:460px;flex:1}
+.map-first-wrap .leaflet-container{height:100%;min-height:460px}
+.map-first-card .map-hint{margin:0;padding:7px 14px}
+.country-drawer{position:relative;max-height:calc(100vh - 112px);min-height:0;overflow:hidden;padding:18px;box-shadow:0 8px 30px #243d2812}
+.drawer-close{position:absolute;right:13px;top:12px;border:0;background:#f0f4ed;border-radius:50%;width:30px;height:30px;font-size:21px;color:#637267}
+.country-drawer .country-title{padding-right:35px}
+.country-question{background:#f4f8f1;border-radius:12px;padding:13px;margin:14px 0}
+.country-question b{font-size:14px;color:#3c6f4d}
+.country-question p{font-size:11px;line-height:1.6;color:#78877d;margin:5px 0}
+.country-question .primary-btn{margin-top:7px}
+.country-drawer .report-list{min-height:0}
+.legend-note{margin-left:auto;color:#96a197;font-size:10px}
+.ai-helper{background:#f4f8ff;border:1px solid #dfe9f7;border-radius:11px;padding:13px;margin:12px 0}
+.ai-helper b{font-size:12px;color:#375d83}
+.ai-helper p{font-size:11px;color:#6d7e8f;line-height:1.6;margin:5px 0 10px}
+.ai-btn{border:0;border-radius:8px;background:#416f9c;color:white;padding:9px 12px;font-size:11px;font-weight:bold}
+.ai-btn:disabled{opacity:.5;cursor:not-allowed}
+.ai-helper>small{display:block;color:#8795a2;font-size:10px;margin-top:8px}
+.ai-advice{white-space:pre-wrap;background:#fff;border-radius:8px;border:1px solid #e5edf6;padding:11px;margin-top:10px;font-size:12px;line-height:1.7;color:#40556a}
+.ai-advice button{display:block;margin-top:9px;border:0;background:#e8f1fb;color:#355f86;border-radius:7px;padding:7px 10px;font-size:11px}
+@media(max-width:900px){
+ main{padding:0 10px 10px}
+ .map-first-layout.has-selection{grid-template-columns:minmax(0,1fr) 320px}
+ .map-first-wrap,.map-first-wrap .leaflet-container{min-height:400px}
+}
+@media(max-width:650px){
+ .topbar{height:auto;flex-basis:auto}
+ main{padding:0 8px 10px}
+ .map-heading{align-items:flex-start;flex-direction:column}
+ .map-heading h2{font-size:20px}
+ .map-first-layout.has-selection{grid-template-columns:1fr}
+ .map-first-wrap,.map-first-wrap .leaflet-container{min-height:55vh}
+ .country-drawer{max-height:60vh}
+ .legend-note{display:none}
+}

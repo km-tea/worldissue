@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { GeoJSON, MapContainer, TileLayer, useMap } from "react-leaflet";
+import { GeoJSON, MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import { divIcon, geoJSON } from "leaflet";
 import countries from "i18n-iso-countries";
 import koLocale from "i18n-iso-countries/langs/ko.json";
 countries.registerLocale(koLocale);
@@ -37,6 +38,18 @@ function CountryMap({ geo, reports, selected, onSelect, filterType }) {
     });
     return c;
   }, [reports, filterType]);
+  const markers = useMemo(() => {
+    if (!geo?.features) return [];
+    return geo.features.flatMap(feature => {
+      const code = getCode(feature);
+      const count = counts[code] || 0;
+      if (!count) return [];
+      try {
+        const center = geoJSON(feature).getBounds().getCenter();
+        return [{ code, count, position: [center.lat, center.lng] }];
+      } catch { return []; }
+    });
+  }, [geo, counts]);
   const style = f => {
     const code = getCode(f);
     const count = counts[code] || 0;
@@ -58,6 +71,17 @@ function CountryMap({ geo, reports, selected, onSelect, filterType }) {
       url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
     />
     {geo && <GeoJSON key={`${selected?.code || "none"}-${filterType || "all"}-${reports.length}-${geo.features?.length || 0}`} data={geo} style={style} onEachFeature={onEach} />}
+    {markers.map(marker => <Marker
+      key={marker.code}
+      position={marker.position}
+      interactive={false}
+      icon={divIcon({
+        className: "country-count-marker",
+        html: `<span>${marker.count}</span>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      })}
+    />)}
     <MapResize selected={selected} />
   </MapContainer>;
 }
@@ -109,7 +133,7 @@ function ReportComments({ report, joinCode, setJoinCode, onNotice }) {
 export default function App() {
   const [geo, setGeo] = useState(null);
   const [reports, setReports] = useState(DEMO);
-  const [selected, setSelected] = useState({ code:"BGD", name:"방글라데시" });
+  const [selected, setSelected] = useState(null);
   const [tab, setTab] = useState("map");
   const [filterType, setFilterType] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -119,6 +143,8 @@ export default function App() {
   const [adminMode, setAdminMode] = useState(false);
   const [adminRows, setAdminRows] = useState([]);
   const [form, setForm] = useState({ author_name:"", climate_type:"홍수", climate_type_detail:"", problem:"", impact:"", solution:"", action:"", source_url:"" });
+  const [aiAdvice, setAiAdvice] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
 
   useEffect(() => {
     fetch(GEO_URL)
@@ -156,11 +182,36 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "등록에 실패했습니다.");
       setNotice(data.message || "조사 기록을 등록했습니다.");
+      fetch("/api/reports").then(r=>r.ok?r.json():[]).then(rows=>{if(Array.isArray(rows))setReports(rows);}).catch(()=>{});
     } catch (err) {
       setNotice(err.message.includes("Failed to fetch") ? "서버 연결 전 미리보기입니다. Neon과 학급 참여 코드를 연결하면 저장됩니다." : err.message);
     }
     setShowForm(false);
     setForm({ author_name:"", climate_type:"홍수", climate_type_detail:"", problem:"", impact:"", solution:"", action:"", source_url:"" });
+  }
+
+  async function requestAiAdvice() {
+    if (!selected || !form.problem.trim()) {
+      setNotice("먼저 문제 사례를 입력해 주세요."); return;
+    }
+    setAiLoading(true); setAiAdvice("");
+    try {
+      const res = await fetch("/api/ai-advice", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json" },
+        body:JSON.stringify({
+          country:selected.name,
+          climate_type:form.climate_type === "기타" ? form.climate_type_detail : form.climate_type,
+          problem:form.problem,
+          impact:form.impact
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "AI 조언을 가져오지 못했습니다.");
+      setAiAdvice(data.advice || "조언을 생성하지 못했습니다.");
+    } catch (err) {
+      setNotice(err.message);
+    } finally { setAiLoading(false); }
   }
 
   async function loadAdmin() {
@@ -195,41 +246,32 @@ export default function App() {
     </header>
 
     <main>
-      <section className="hero">
-        <div>
-          <span className="eyebrow">OUR PLANET, OUR ACTION</span>
-          <h1>세계의 기후 위기를 발견하고<br/><em>우리의 해결책</em>을 이어 보세요.</h1>
-          <p>나라를 선택해 기후 위기 사례를 살펴보고, 우리 반의 생각을 세계 지도에 모아 봐요.</p>
-        </div>
-        <div className="hero-art">🌱<span>🌍</span>💧</div>
-      </section>
-
-      <section className="stats">
-        <div><small>우리 반 조사 기록</small><b>{allVisible.length + (reports.length===DEMO.length?0:0)}<i>건</i></b></div>
-        <div><small>기록이 있는 국가</small><b>{totalCountries}<i>개국</i></b></div>
-        <div><small>함께 찾는 해결책</small><b>{allVisible.filter(r=>r.solution).length}<i>개</i></b></div>
-      </section>
-
       {notice && <div className="notice"><span>💡</span>{notice}<button onClick={() => setNotice("")}>×</button></div>}
 
-      {tab === "map" && <section className="workspace">
+      {tab === "map" && <section className="workspace map-first-workspace">
         <div className="map-heading">
-          <div><span className="eyebrow">EXPLORE THE WORLD</span><h2>어느 나라를 탐험해 볼까요?</h2></div>
+          <div><span className="eyebrow">EXPLORE THE WORLD</span><h2>지구의 어느 나라를 살펴볼까요?</h2><p>나라를 누르면 조사 기록을 확인하고 새로운 기록을 남길 수 있어요.</p></div>
           <select value={filterType} onChange={e=>setFilterType(e.target.value)}><option value="">모든 기후 위기</option>{TYPES.map(t=><option key={t}>{t}</option>)}</select>
         </div>
-        <div className="map-layout">
-          <div className="map-card">
-            <div className="map-legend"><span><i className="dot none"></i>기록 없음</span><span><i className="dot one"></i>기록 있음</span><span><i className="dot many"></i>기록 많음</span></div>
-            <div className="map-wrap">
+        <div className={`map-layout map-first-layout ${selected ? "has-selection" : ""}`}>
+          <div className="map-card map-first-card">
+            <div className="map-legend"><span><i className="dot none"></i>기록 없음</span><span><i className="dot one"></i>기록 있음</span><span><i className="dot many"></i>기록 많음</span><span className="legend-note">숫자는 승인된 조사 기록 수</span></div>
+            <div className="map-wrap map-first-wrap">
               {geo ? <CountryMap geo={geo} reports={reports} selected={selected} onSelect={setSelected} filterType={filterType}/> : <div className="map-loading">🌍 세계 지도를 불러오는 중...</div>}
             </div>
-            <p className="map-hint">지도의 나라를 클릭하면 해당 국가의 조사 기록을 볼 수 있어요.</p>
+            <p className="map-hint">지도의 나라를 클릭해 보세요. 숫자를 누르지 않아도 국가 영역을 선택할 수 있어요.</p>
           </div>
-          <aside className="country-panel">
-            <div className="country-title"><span className="country-globe">🌐</span><div><small>선택한 탐험 국가</small><h3>{selected?.name || "국가를 선택하세요"}</h3></div></div>
-            <div className="country-count"><b>{selectedReports.length}</b><span>개의 승인된 조사 기록</span></div>
+          {selected && <aside className="country-panel country-drawer">
+            <button className="drawer-close" onClick={()=>setSelected(null)} aria-label="선택 닫기">×</button>
+            <div className="country-title"><span className="country-globe">🌐</span><div><small>선택한 나라</small><h3>{selected.name}</h3></div></div>
+            <div className="country-count"><b>{selectedReports.length}</b><span>개의 승인된 조사 기록이 있어요.</span></div>
+            <div className="country-question">
+              <b>{selectedReports.length ? "이 나라의 기록을 살펴볼까요?" : "아직 우리 반의 기록이 없어요."}</b>
+              <p>{selectedReports.length ? "친구들의 조사 내용을 읽고 새로운 해결 방법을 보태 보세요." : "이 나라의 기후 위기를 조사해 첫 번째 기록을 남겨 보세요."}</p>
+              <button className="primary-btn full" onClick={()=>{setAiAdvice("");setForm({author_name:"",climate_type:"홍수",climate_type_detail:"",problem:"",impact:"",solution:"",action:"",source_url:""});setShowForm(true);}}>＋ 이 나라 기록 남기기</button>
+            </div>
             <div className="report-list">
-              {selectedReports.length ? selectedReports.map(r=><article className="report-card" key={r.id}>
+              {selectedReports.map(r=><article className="report-card" key={r.id}>
                 <span className="type-pill">{r.climate_type === "기타" ? `기타 · ${r.climate_type_detail || "직접 입력"}` : r.climate_type}</span><h4>{r.problem}</h4>
                 {r.impact && <p>{r.impact}</p>}
                 <div className="solution"><b>🌿 해결 방법</b><p>{r.solution || "아직 해결 방법이 제시되지 않았어요. 댓글로 새로운 방법을 제안해 보세요."}</p></div>
@@ -237,10 +279,9 @@ export default function App() {
                 {r.source_url && <p className="source-line">참고 자료: <a href={r.source_url} target="_blank" rel="noreferrer">자료 열기 ↗</a></p>}
                 <small>✏️ {r.author_name}</small>
                 <ReportComments report={r} joinCode={joinCode} setJoinCode={setJoinCode} onNotice={setNotice}/>
-              </article>) : <div className="empty-state"><span>🧭</span><b>아직 등록된 기록이 없어요.</b><p>이 나라의 기후 위기를 조사해 첫 번째 기록을 남겨 보세요!</p></div>}
+              </article>)}
             </div>
-            <button className="primary-btn full" onClick={() => setShowForm(true)}>＋ 이 나라 조사 기록하기</button>
-          </aside>
+          </aside>}
         </div>
       </section>}
 
@@ -271,6 +312,12 @@ export default function App() {
         <label>어떤 문제가 발생하고 있나요?<textarea required rows="3" value={form.problem} onChange={e=>setField("problem",e.target.value)} placeholder="구체적인 기후 위기 사례를 적어 보세요."/></label>
         <label>어떤 피해가 발생하나요?<textarea rows="2" value={form.impact} onChange={e=>setField("impact",e.target.value)} placeholder="사람과 자연에 미치는 영향을 적어 보세요."/></label>
         <label>해결 방법은 무엇인가요? <span className="optional-label">선택</span><textarea rows="3" value={form.solution} onChange={e=>setField("solution",e.target.value)} placeholder="국가나 지역사회가 할 수 있는 해결 방법을 적어 보세요."/></label>
+        <div className="ai-helper">
+          <div><b>💡 해결 방법이 잘 떠오르지 않나요?</b><p>AI 선생님에게 이 나라의 문제를 설명하고 초등학생 눈높이의 해결 방법 힌트를 받아 보세요.</p></div>
+          <button type="button" className="ai-btn" onClick={requestAiAdvice} disabled={aiLoading || !form.problem.trim()}>{aiLoading ? "생각하는 중..." : "✨ AI에게 해결 방법 힌트 받기"}</button>
+          {aiAdvice && <div className="ai-advice"><b>AI가 제안하는 생각거리</b><div>{aiAdvice}</div><button type="button" onClick={()=>setField("solution",form.solution ? `${form.solution}\\n\\n${aiAdvice}` : aiAdvice)}>해결 방법 칸에 옮기기</button></div>}
+          <small>AI의 답변은 참고용이에요. 자료를 확인하고 내 생각으로 다시 정리해 보세요.</small>
+        </div>
         <label>우리가 실천할 수 있는 일<textarea rows="2" value={form.action} onChange={e=>setField("action",e.target.value)} placeholder="우리 생활에서 할 수 있는 일을 적어 보세요."/></label>
         <label>참고 자료 주소 <span className="optional-label">선택</span><input type="url" value={form.source_url} onChange={e=>setField("source_url",e.target.value)} placeholder="https://"/></label>
         <div className="form-note">문제 사례는 필수로 작성해 주세요. 해결 방법과 참고 자료 주소는 모르면 비워 두어도 됩니다. 등록한 기록은 선생님의 검토와 승인 후 공개됩니다.</div>
