@@ -14,12 +14,11 @@ create table if not exists climate_reports (
   country_code varchar(3) not null,
   country_name_ko text not null,
   author_name text not null,
-  climate_type text not null check (
-    climate_type in ('폭염','가뭄','홍수','산불','빙하 감소','태풍·폭풍','생태계 파괴','해수면 상승')
-  ),
+  climate_type text not null,
+  climate_type_detail text,
   problem text not null,
   impact text,
-  solution text not null,
+  solution text not null default '',
   action text,
   source_url text,
   status text not null default 'pending'
@@ -38,3 +37,19 @@ create index if not exists idx_climate_reports_created
 -- 1차 버전에서는 국가별 데이터는 GeoJSON의 ISO 코드를 사용합니다.
 -- 학급은 하나의 공동 조사 공간으로 운영합니다.
 -- 운영 전에는 로그인/학급 참여 및 관리자 권한을 강화한 인증 구조로 전환하세요.
+
+-- 기존 v2 데이터베이스에도 적용할 수 있는 확장 설정
+alter table climate_reports add column if not exists climate_type_detail text;
+alter table climate_reports drop constraint if exists climate_reports_climate_type_check;
+alter table climate_reports alter column solution set default '';
+alter table climate_reports alter column solution drop not null;
+
+create table if not exists climate_comments (
+  id uuid primary key default gen_random_uuid(),
+  report_id uuid not null references climate_reports(id) on delete cascade,
+  author_name text not null,
+  content text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_climate_comments_report
+  on climate_comments(report_id, created_at);

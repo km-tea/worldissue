@@ -8,7 +8,7 @@ export async function handler(event) {
     if (event.httpMethod === "GET") {
       const rows = await sql`
         select id, country_code, country_name_ko, author_name, climate_type,
-               problem, impact, solution, action, source_url, status, created_at
+               problem, impact, solution, action, source_url, status, created_at, climate_type_detail
         from climate_reports
         where status = 'approved'
         order by created_at desc
@@ -19,16 +19,16 @@ export async function handler(event) {
     if (event.httpMethod === "POST") {
       if (!validClassCode(event)) return json(401, { error: "학급 참여 코드가 올바르지 않습니다." });
       const d = JSON.parse(event.body || "{}");
-      const required = ["country_code","country_name_ko","author_name","climate_type","problem","solution"];
-      if (required.some(k => !String(d[k] || "").trim())) {
+      const required = ["country_code","country_name_ko","author_name","climate_type","problem"];
+      if (required.some(k => !String(d[k] || "").trim()) || (d.climate_type === "기타" && !String(d.climate_type_detail || "").trim())) {
         return json(400, { error: "필수 항목을 모두 입력해 주세요." });
       }
       const rows = await sql`
         insert into climate_reports
-          (country_code, country_name_ko, author_name, climate_type, problem, impact, solution, action, source_url, status)
+          (country_code, country_name_ko, author_name, climate_type, climate_type_detail, problem, impact, solution, action, source_url, status)
         values
-          (${d.country_code}, ${d.country_name_ko}, ${d.author_name}, ${d.climate_type},
-           ${d.problem}, ${d.impact || ""}, ${d.solution}, ${d.action || ""},
+          (${d.country_code}, ${d.country_name_ko}, ${d.author_name}, ${d.climate_type}, ${d.climate_type_detail || ""},
+           ${d.problem}, ${d.impact || ""}, ${d.solution || ""}, ${d.action || ""},
            ${d.source_url || ""}, 'pending')
         returning id
       `;

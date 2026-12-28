@@ -6,7 +6,7 @@ countries.registerLocale(koLocale);
 
 // Public country-boundary GeoJSON. The file contains ISO alpha-3 properties.
 const GEO_URL = "https://raw.githubusercontent.com/datasets/geo-countries/main/data/countries.geojson";
-const TYPES = ["폭염","가뭄","홍수","산불","빙하 감소","태풍·폭풍","생태계 파괴","해수면 상승"];
+const TYPES = ["폭염","가뭄","홍수","산불","빙하 감소","태풍·폭풍","생태계 파괴","해수면 상승","기타"];
 const DEMO = [
   { id:"demo-1", country_code:"BGD", country_name_ko:"방글라데시", author_name:"예시 학생", climate_type:"홍수", problem:"해수면 상승과 집중호우로 저지대 지역의 침수 위험이 커지고 있습니다.", impact:"주거지와 농경지가 침수되고 식수 확보가 어려워질 수 있습니다.", solution:"홍수 예보 체계와 대피 시설을 강화하고 맹그로브 숲을 보호합니다.", action:"기후 위기와 해안 생태계의 관계를 더 조사합니다.", source_url:"", status:"approved", demo:true },
   { id:"demo-2", country_code:"AUS", country_name_ko:"오스트레일리아", author_name:"예시 학생", climate_type:"산불", problem:"고온과 건조한 날씨가 산불 위험을 높일 수 있습니다.", impact:"숲과 야생동물의 서식지가 피해를 입습니다.", solution:"산불 감시와 조기 경보를 강화하고 숲을 지속적으로 관리합니다.", action:"에너지 절약과 산림 보호의 중요성을 알립니다.", source_url:"", status:"approved", demo:true },
@@ -62,6 +62,50 @@ function CountryMap({ geo, reports, selected, onSelect, filterType }) {
   </MapContainer>;
 }
 
+function ReportComments({ report, joinCode, setJoinCode, onNotice }) {
+  const [comments, setComments] = useState([]);
+  const [author, setAuthor] = useState("");
+  const [content, setContent] = useState("");
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/comments?report_id=${encodeURIComponent(report.id)}`)
+      .then(r => r.ok ? r.json() : Promise.reject(new Error("댓글을 불러오지 못했습니다.")))
+      .then(rows => { if (active && Array.isArray(rows)) setComments(rows); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [report.id]);
+  async function submit(e) {
+    e.preventDefault();
+    if (!author.trim() || !content.trim() || !joinCode.trim()) {
+      onNotice("댓글 작성자 이름, 댓글 내용, 학급 참여 코드를 입력해 주세요."); return;
+    }
+    setSending(true);
+    try {
+      const res = await fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-class-code": joinCode },
+        body: JSON.stringify({ report_id: report.id, author_name: author.trim(), content: content.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "댓글 등록에 실패했습니다.");
+      setComments(old => [...old, data]); setAuthor(""); setContent("");
+      onNotice("새로운 해결 방안 댓글을 등록했습니다.");
+    } catch (err) { onNotice(err.message); }
+    finally { setSending(false); }
+  }
+  return <div className="comments-area">
+    <b className="comments-heading">💬 새로운 해결 방안 나누기</b>
+    {comments.length ? <div className="comment-list">{comments.map(c => <div className="comment-item" key={c.id}><p>{c.content}</p><small>{c.author_name} · {new Date(c.created_at).toLocaleDateString("ko-KR")}</small></div>)}</div> : <p className="no-comments">아직 댓글이 없어요. 새로운 해결 방법을 제안해 보세요.</p>}
+    <form className="comment-form" onSubmit={submit}>
+      <input aria-label="댓글 작성자" value={author} onChange={e=>setAuthor(e.target.value)} placeholder="이름" maxLength="30" required />
+      <textarea aria-label="새로운 해결 방안" value={content} onChange={e=>setContent(e.target.value)} placeholder="이 기록을 읽고 생각한 새로운 해결 방법을 적어 보세요." rows="2" maxLength="1000" required />
+      <input aria-label="학급 참여 코드" value={joinCode} onChange={e=>setJoinCode(e.target.value)} placeholder="학급 참여 코드" required />
+      <button type="submit" disabled={sending}>{sending ? "등록 중..." : "댓글 등록"}</button>
+    </form>
+  </div>;
+}
+
 export default function App() {
   const [geo, setGeo] = useState(null);
   const [reports, setReports] = useState(DEMO);
@@ -74,7 +118,7 @@ export default function App() {
   const [adminPassword, setAdminPassword] = useState("");
   const [adminMode, setAdminMode] = useState(false);
   const [adminRows, setAdminRows] = useState([]);
-  const [form, setForm] = useState({ author_name:"", climate_type:"홍수", problem:"", impact:"", solution:"", action:"", source_url:"" });
+  const [form, setForm] = useState({ author_name:"", climate_type:"홍수", climate_type_detail:"", problem:"", impact:"", solution:"", action:"", source_url:"" });
 
   useEffect(() => {
     fetch(GEO_URL)
@@ -101,7 +145,7 @@ export default function App() {
 
   async function submitReport(e) {
     e.preventDefault();
-    if (!form.author_name.trim() || !form.problem.trim() || !form.solution.trim()) return;
+    if (!form.author_name.trim() || !form.problem.trim() || (form.climate_type === "기타" && !form.climate_type_detail.trim())) return;
     const payload = { ...form, country_code:selected.code, country_name_ko:selected.name };
     try {
       const res = await fetch("/api/reports", {
@@ -116,7 +160,7 @@ export default function App() {
       setNotice(err.message.includes("Failed to fetch") ? "서버 연결 전 미리보기입니다. Neon과 학급 참여 코드를 연결하면 저장됩니다." : err.message);
     }
     setShowForm(false);
-    setForm({ author_name:"", climate_type:"홍수", problem:"", impact:"", solution:"", action:"", source_url:"" });
+    setForm({ author_name:"", climate_type:"홍수", climate_type_detail:"", problem:"", impact:"", solution:"", action:"", source_url:"" });
   }
 
   async function loadAdmin() {
@@ -186,11 +230,13 @@ export default function App() {
             <div className="country-count"><b>{selectedReports.length}</b><span>개의 승인된 조사 기록</span></div>
             <div className="report-list">
               {selectedReports.length ? selectedReports.map(r=><article className="report-card" key={r.id}>
-                <span className="type-pill">{r.climate_type}</span><h4>{r.problem}</h4>
+                <span className="type-pill">{r.climate_type === "기타" ? `기타 · ${r.climate_type_detail || "직접 입력"}` : r.climate_type}</span><h4>{r.problem}</h4>
                 {r.impact && <p>{r.impact}</p>}
-                <div className="solution"><b>🌿 해결 방법</b><p>{r.solution}</p></div>
+                <div className="solution"><b>🌿 해결 방법</b><p>{r.solution || "아직 해결 방법이 제시되지 않았어요. 댓글로 새로운 방법을 제안해 보세요."}</p></div>
                 {r.action && <p className="action-line">우리의 실천: {r.action}</p>}
+                {r.source_url && <p className="source-line">참고 자료: <a href={r.source_url} target="_blank" rel="noreferrer">자료 열기 ↗</a></p>}
                 <small>✏️ {r.author_name}</small>
+                <ReportComments report={r} joinCode={joinCode} setJoinCode={setJoinCode} onNotice={setNotice}/>
               </article>) : <div className="empty-state"><span>🧭</span><b>아직 등록된 기록이 없어요.</b><p>이 나라의 기후 위기를 조사해 첫 번째 기록을 남겨 보세요!</p></div>}
             </div>
             <button className="primary-btn full" onClick={() => setShowForm(true)}>＋ 이 나라 조사 기록하기</button>
@@ -202,13 +248,13 @@ export default function App() {
         <span className="eyebrow">OUR CLASS COLLECTION</span><h2>우리 반의 세계 기후 기록</h2>
         <p className="section-intro">친구들이 조사한 나라와 기후 위기 해결책을 함께 살펴보세요.</p>
         <div className="filter-row"><select value={filterType} onChange={e=>setFilterType(e.target.value)}><option value="">모든 유형</option>{TYPES.map(t=><option key={t}>{t}</option>)}</select></div>
-        <div className="all-reports">{allVisible.filter(r=>!filterType||r.climate_type===filterType).map(r=><article className="report-card" key={r.id}><span className="type-pill">{r.climate_type}</span><h3>{r.country_name_ko}</h3><h4>{r.problem}</h4><p>{r.impact}</p><div className="solution"><b>🌿 해결 방법</b><p>{r.solution}</p></div><small>✏️ {r.author_name}</small></article>)}</div>
+        <div className="all-reports">{allVisible.filter(r=>!filterType||r.climate_type===filterType).map(r=><article className="report-card" key={r.id}><span className="type-pill">{r.climate_type === "기타" ? `기타 · ${r.climate_type_detail || "직접 입력"}` : r.climate_type}</span><h3>{r.country_name_ko}</h3><h4>{r.problem}</h4>{r.impact && <p>{r.impact}</p>}<div className="solution"><b>🌿 해결 방법</b><p>{r.solution || "아직 해결 방법이 제시되지 않았어요. 댓글로 새로운 방법을 제안해 보세요."}</p></div>{r.action && <p className="action-line">우리의 실천: {r.action}</p>}{r.source_url && <p className="source-line">참고 자료: <a href={r.source_url} target="_blank" rel="noreferrer">자료 열기 ↗</a></p>}<small>✏️ {r.author_name}</small><ReportComments report={r} joinCode={joinCode} setJoinCode={setJoinCode} onNotice={setNotice}/></article>)}</div>
       </section>}
 
       {tab === "admin" && <section className="content-section">
         <span className="eyebrow">TEACHER SPACE</span><h2>교사용 관리 화면</h2>
         {!adminMode ? <div className="login-card"><h3>🔐 관리자 로그인</h3><p>교사용 관리자 비밀번호를 입력해 주세요.</p><input type="password" placeholder="관리자 비밀번호" value={adminPassword} onChange={e=>setAdminPassword(e.target.value)}/><button className="primary-btn" onClick={loadAdmin}>관리자 접속</button><div className="divider-text">학생 참여 코드는 기록 등록 시 사용합니다.</div></div> :
-        <><div className="admin-summary"><b>전체 {adminRows.length}건</b><span>승인 대기 {adminRows.filter(r=>r.status==="pending").length}건</span></div><div className="admin-list">{adminRows.map(r=><article className="admin-item" key={r.id}><div><span className={`status ${r.status}`}>{r.status==="pending"?"검토 대기":r.status==="approved"?"공개 중":"반려"}</span><b>{r.country_name_ko} · {r.climate_type}</b><p>{r.problem}</p><small>작성자: {r.author_name}</small></div><div className="admin-actions"><button onClick={()=>updateStatus(r.id,"approved")}>승인</button><button onClick={()=>updateStatus(r.id,"rejected")}>반려</button><button className="danger" onClick={()=>deleteReport(r.id)}>삭제</button></div></article>)}</div></>}
+        <><div className="admin-summary"><b>전체 {adminRows.length}건</b><span>승인 대기 {adminRows.filter(r=>r.status==="pending").length}건</span></div><div className="admin-list">{adminRows.map(r=><article className="admin-item" key={r.id}><div><span className={`status ${r.status}`}>{r.status==="pending"?"검토 대기":r.status==="approved"?"공개 중":"반려"}</span><b>{r.country_name_ko} · {r.climate_type}{r.climate_type === "기타" && r.climate_type_detail ? ` (${r.climate_type_detail})` : ""}</b><p>{r.problem}</p><small>작성자: {r.author_name}</small></div><div className="admin-actions"><button onClick={()=>updateStatus(r.id,"approved")}>승인</button><button onClick={()=>updateStatus(r.id,"rejected")}>반려</button><button className="danger" onClick={()=>deleteReport(r.id)}>삭제</button></div></article>)}</div></>}
       </section>}
     </main>
 
@@ -220,13 +266,14 @@ export default function App() {
         <span className="eyebrow">ADD YOUR DISCOVERY</span><h2>{selected.name} 조사 기록</h2><p className="section-intro">조사한 내용을 차근차근 입력해 주세요.</p>
         <label>학생 이름<input required value={form.author_name} onChange={e=>setField("author_name",e.target.value)} placeholder="이름을 입력하세요"/></label>
         <label>학급 참여 코드<input required value={joinCode} onChange={e=>setJoinCode(e.target.value)} placeholder="선생님이 알려주신 코드"/></label>
-        <label>기후 위기 유형<select value={form.climate_type} onChange={e=>setField("climate_type",e.target.value)}>{TYPES.map(t=><option key={t}>{t}</option>)}</select></label>
+        <label>기후 위기 유형<select value={form.climate_type} onChange={e=>{setField("climate_type",e.target.value);setField("climate_type_detail","");}}>{TYPES.map(t=><option key={t}>{t}</option>)}</select></label>
+        {form.climate_type === "기타" && <label>기후 위기 유형 직접 입력<input required value={form.climate_type_detail} onChange={e=>setField("climate_type_detail",e.target.value)} placeholder="예: 해양 산성화" maxLength="60"/></label>}
         <label>어떤 문제가 발생하고 있나요?<textarea required rows="3" value={form.problem} onChange={e=>setField("problem",e.target.value)} placeholder="구체적인 기후 위기 사례를 적어 보세요."/></label>
         <label>어떤 피해가 발생하나요?<textarea rows="2" value={form.impact} onChange={e=>setField("impact",e.target.value)} placeholder="사람과 자연에 미치는 영향을 적어 보세요."/></label>
-        <label>해결 방법은 무엇인가요?<textarea required rows="3" value={form.solution} onChange={e=>setField("solution",e.target.value)} placeholder="국가나 지역사회가 할 수 있는 해결 방법을 적어 보세요."/></label>
+        <label>해결 방법은 무엇인가요? <span className="optional-label">선택</span><textarea rows="3" value={form.solution} onChange={e=>setField("solution",e.target.value)} placeholder="국가나 지역사회가 할 수 있는 해결 방법을 적어 보세요."/></label>
         <label>우리가 실천할 수 있는 일<textarea rows="2" value={form.action} onChange={e=>setField("action",e.target.value)} placeholder="우리 생활에서 할 수 있는 일을 적어 보세요."/></label>
-        <label>참고 자료 주소<input type="url" value={form.source_url} onChange={e=>setField("source_url",e.target.value)} placeholder="https://"/></label>
-        <div className="form-note">등록한 기록은 선생님의 검토와 승인 후 학급 세계 지도에 공개됩니다.</div>
+        <label>참고 자료 주소 <span className="optional-label">선택</span><input type="url" value={form.source_url} onChange={e=>setField("source_url",e.target.value)} placeholder="https://"/></label>
+        <div className="form-note">문제 사례는 필수로 작성해 주세요. 해결 방법과 참고 자료 주소는 모르면 비워 두어도 됩니다. 등록한 기록은 선생님의 검토와 승인 후 공개됩니다.</div>
         <button className="primary-btn full" type="submit">조사 기록 제출하기</button>
       </form>
     </div>}

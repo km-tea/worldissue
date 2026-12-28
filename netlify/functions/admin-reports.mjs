@@ -7,7 +7,7 @@ export async function handler(event) {
     const sql = getSql();
     const rows = await sql`
       select id, country_code, country_name_ko, author_name, climate_type,
-             problem, impact, solution, action, source_url, status, created_at
+             problem, impact, solution, action, source_url, status, created_at, climate_type_detail
       from climate_reports order by created_at desc
     `;
     return json(200, rows);
