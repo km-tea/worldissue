@@ -60,3 +60,42 @@ main{width:100%;max-width:none;flex:1;padding:0 18px 14px;display:flex;flex-dire
  .country-drawer{max-height:60vh}
  .legend-note{display:none}
 }
+
+/* v6: class code one-time gate, teacher-only analytics, tablet ergonomics */
+.class-gate-backdrop{position:fixed;inset:0;z-index:3000;background:#14251dcc;display:grid;place-items:center;padding:20px}
+.class-gate-card{width:min(440px,100%);background:#fff;border-radius:20px;padding:30px;box-shadow:0 20px 70px #10201555;text-align:center}
+.class-gate-card .gate-icon{font-size:38px;margin-bottom:8px}
+.class-gate-card h2{font:26px Jua;color:#34483a;margin:8px 0}
+.class-gate-card p{font-size:13px;color:#758278;line-height:1.8}
+.class-gate-card input{width:100%;box-sizing:border-box;border:1px solid #dce5d9;border-radius:10px;padding:14px;font-size:16px;margin:12px 0}
+.class-gate-card small{display:block;color:#9aa59b;font-size:10px;margin-top:12px}
+.gate-error{font-size:12px;color:#b34e46;background:#fff0ed;padding:8px;border-radius:8px}
+.teacher-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0}
+.teacher-stats>div{background:#fff;border:1px solid #e6ede3;border-radius:12px;padding:14px;min-width:0}
+.teacher-stats small{display:block;color:#819087;font-size:11px;line-height:1.4;min-height:30px}
+.teacher-stats b{display:block;color:#347c56;font:25px Jua;margin-top:5px}
+.teacher-stats i{font:11px 'Gowun Dodum',sans-serif;font-style:normal;margin-left:4px;color:#819087}
+.comment-form .comment-ai-btn{grid-column:1/-1;justify-self:stretch;background:#eaf2fb;color:#3f6f9b;border:1px solid #dce9f7}
+.comment-ai-advice{grid-column:1/-1}
+.comment-ai-note{display:block;color:#9aa59b;font-size:10px;margin-top:6px}
+@media (min-width:651px) and (max-width:1024px){
+  main{padding-left:12px;padding-right:12px}
+  .map-first-layout.has-selection{grid-template-columns:minmax(0,1fr) minmax(280px,34vw)}
+  .country-drawer{padding:14px}
+  .map-first-wrap,.map-first-wrap .leaflet-container{min-height:52vh}
+  .country-drawer .report-list{max-height:38vh}
+  .form-modal{width:min(680px,92vw);max-height:88dvh;padding:24px}
+  .form-modal input,.form-modal select,.form-modal textarea{font-size:16px;min-height:42px}
+  .primary-btn,.ai-btn,.comment-form button{min-height:42px}
+}
+@media (max-width:820px){
+  .map-first-layout.has-selection{grid-template-columns:minmax(0,1fr)}
+  .map-first-wrap,.map-first-wrap .leaflet-container{min-height:48vh}
+  .country-drawer{max-height:none;max-height:68vh}
+  .teacher-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .teacher-stats>div:last-child{grid-column:1/-1}
+}
+@media (pointer:coarse){
+  .topbar nav button,.primary-btn,.ai-btn,.comment-form button,.admin-actions button{min-height:42px}
+  .country-drawer .drawer-close{width:40px;height:40px}
+}

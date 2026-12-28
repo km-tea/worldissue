@@ -86,11 +86,13 @@ function CountryMap({ geo, reports, selected, onSelect, filterType }) {
   </MapContainer>;
 }
 
-function ReportComments({ report, joinCode, setJoinCode, onNotice }) {
+function ReportComments({ report, joinCode, onNotice }) {
   const [comments, setComments] = useState([]);
   const [author, setAuthor] = useState("");
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
+  const [aiAdvice, setAiAdvice] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
   useEffect(() => {
     let active = true;
     fetch(`/api/comments?report_id=${encodeURIComponent(report.id)}`)
@@ -99,10 +101,30 @@ function ReportComments({ report, joinCode, setJoinCode, onNotice }) {
       .catch(() => {});
     return () => { active = false; };
   }, [report.id]);
+  async function requestCommentAdvice() {
+    if (!content.trim()) { onNotice("먼저 댓글에 다루고 싶은 문제나 생각을 적어 주세요."); return; }
+    setAiLoading(true); setAiAdvice("");
+    try {
+      const res = await fetch("/api/ai-advice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          country: report.country_name_ko,
+          climate_type: report.climate_type === "기타" ? (report.climate_type_detail || "기타") : report.climate_type,
+          problem: `${report.problem}\n학생의 추가 생각 또는 질문: ${content}`,
+          impact: report.impact || ""
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "AI 조언을 가져오지 못했습니다.");
+      setAiAdvice(data.advice || "조언을 생성하지 못했습니다.");
+    } catch (err) { onNotice(err.message); }
+    finally { setAiLoading(false); }
+  }
   async function submit(e) {
     e.preventDefault();
     if (!author.trim() || !content.trim() || !joinCode.trim()) {
-      onNotice("댓글 작성자 이름, 댓글 내용, 학급 참여 코드를 입력해 주세요."); return;
+      onNotice("댓글 작성자 이름과 댓글 내용을 입력해 주세요."); return;
     }
     setSending(true);
     try {
@@ -113,7 +135,7 @@ function ReportComments({ report, joinCode, setJoinCode, onNotice }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "댓글 등록에 실패했습니다.");
-      setComments(old => [...old, data]); setAuthor(""); setContent("");
+      setComments(old => [...old, data]); setAuthor(""); setContent(""); setAiAdvice("");
       onNotice("새로운 해결 방안 댓글을 등록했습니다.");
     } catch (err) { onNotice(err.message); }
     finally { setSending(false); }
@@ -123,10 +145,12 @@ function ReportComments({ report, joinCode, setJoinCode, onNotice }) {
     {comments.length ? <div className="comment-list">{comments.map(c => <div className="comment-item" key={c.id}><p>{c.content}</p><small>{c.author_name} · {new Date(c.created_at).toLocaleDateString("ko-KR")}</small></div>)}</div> : <p className="no-comments">아직 댓글이 없어요. 새로운 해결 방법을 제안해 보세요.</p>}
     <form className="comment-form" onSubmit={submit}>
       <input aria-label="댓글 작성자" value={author} onChange={e=>setAuthor(e.target.value)} placeholder="이름" maxLength="30" required />
-      <textarea aria-label="새로운 해결 방안" value={content} onChange={e=>setContent(e.target.value)} placeholder="이 기록을 읽고 생각한 새로운 해결 방법을 적어 보세요." rows="2" maxLength="1000" required />
-      <input aria-label="학급 참여 코드" value={joinCode} onChange={e=>setJoinCode(e.target.value)} placeholder="학급 참여 코드" required />
+      <textarea aria-label="새로운 해결 방안" value={content} onChange={e=>setContent(e.target.value)} placeholder="이 기록을 읽고 생각한 새로운 해결 방법이나 궁금한 점을 적어 보세요." rows="2" maxLength="1000" required />
+      <button type="button" className="comment-ai-btn" onClick={requestCommentAdvice} disabled={aiLoading || !content.trim()}>{aiLoading ? "AI가 생각하는 중..." : "✨ AI에게 해결 방안 힌트 받기"}</button>
+      {aiAdvice && <div className="ai-advice comment-ai-advice"><b>AI가 제안하는 생각거리</b><div>{aiAdvice}</div><button type="button" onClick={()=>setContent(old => `${old}\n\n[AI 힌트를 참고한 생각] ${aiAdvice}`)}>댓글에 힌트 반영하기</button></div>}
       <button type="submit" disabled={sending}>{sending ? "등록 중..." : "댓글 등록"}</button>
     </form>
+    <small className="comment-ai-note">AI 답변은 참고용이에요. 사실을 확인하고 내 생각으로 다시 정리해 보세요.</small>
   </div>;
 }
 
@@ -139,6 +163,10 @@ export default function App() {
   const [showForm, setShowForm] = useState(false);
   const [notice, setNotice] = useState("예시 자료가 표시되고 있습니다. Neon을 연결하면 실제 학급 기록을 불러옵니다.");
   const [joinCode, setJoinCode] = useState("");
+  const [classCodeReady, setClassCodeReady] = useState(false);
+  const [classCodeInput, setClassCodeInput] = useState("");
+  const [classCodeChecking, setClassCodeChecking] = useState(false);
+  const [classCodeError, setClassCodeError] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [adminMode, setAdminMode] = useState(false);
   const [adminRows, setAdminRows] = useState([]);
@@ -164,6 +192,28 @@ export default function App() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("climate-world-map-class-code") || "";
+    if (!saved) return;
+    fetch("/api/verify-class-code", { method:"POST", headers:{ "x-class-code":saved } })
+      .then(r => { if (!r.ok) throw new Error("저장된 학급 참여 코드가 만료되었거나 변경되었습니다."); return r.json(); })
+      .then(() => { setJoinCode(saved); setClassCodeReady(true); })
+      .catch(() => { window.localStorage.removeItem("climate-world-map-class-code"); setClassCodeError("학급 참여 코드가 변경되었어요. 새 코드를 입력해 주세요."); });
+  }, []);
+
+  async function verifyAndEnterClass() {
+    if (!classCodeInput.trim()) { setClassCodeError("학급 참여 코드를 입력해 주세요."); return; }
+    setClassCodeChecking(true); setClassCodeError("");
+    try {
+      const res = await fetch("/api/verify-class-code", { method:"POST", headers:{ "x-class-code":classCodeInput.trim() } });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "학급 참여 코드를 확인해 주세요.");
+      window.localStorage.setItem("climate-world-map-class-code", classCodeInput.trim());
+      setJoinCode(classCodeInput.trim()); setClassCodeReady(true); setClassCodeError("");
+    } catch (err) { setClassCodeError(err.message); }
+    finally { setClassCodeChecking(false); }
+  }
 
   const selectedReports = reports.filter(r => r.country_code === selected?.code && r.status === "approved");
   const allVisible = reports.filter(r => r.status === "approved");
@@ -278,7 +328,7 @@ export default function App() {
                 {r.action && <p className="action-line">우리의 실천: {r.action}</p>}
                 {r.source_url && <p className="source-line">참고 자료: <a href={r.source_url} target="_blank" rel="noreferrer">자료 열기 ↗</a></p>}
                 <small>✏️ {r.author_name}</small>
-                <ReportComments report={r} joinCode={joinCode} setJoinCode={setJoinCode} onNotice={setNotice}/>
+                <ReportComments report={r} joinCode={joinCode} onNotice={setNotice}/>
               </article>)}
             </div>
           </aside>}
@@ -289,24 +339,42 @@ export default function App() {
         <span className="eyebrow">OUR CLASS COLLECTION</span><h2>우리 반의 세계 기후 기록</h2>
         <p className="section-intro">친구들이 조사한 나라와 기후 위기 해결책을 함께 살펴보세요.</p>
         <div className="filter-row"><select value={filterType} onChange={e=>setFilterType(e.target.value)}><option value="">모든 유형</option>{TYPES.map(t=><option key={t}>{t}</option>)}</select></div>
-        <div className="all-reports">{allVisible.filter(r=>!filterType||r.climate_type===filterType).map(r=><article className="report-card" key={r.id}><span className="type-pill">{r.climate_type === "기타" ? `기타 · ${r.climate_type_detail || "직접 입력"}` : r.climate_type}</span><h3>{r.country_name_ko}</h3><h4>{r.problem}</h4>{r.impact && <p>{r.impact}</p>}<div className="solution"><b>🌿 해결 방법</b><p>{r.solution || "아직 해결 방법이 제시되지 않았어요. 댓글로 새로운 방법을 제안해 보세요."}</p></div>{r.action && <p className="action-line">우리의 실천: {r.action}</p>}{r.source_url && <p className="source-line">참고 자료: <a href={r.source_url} target="_blank" rel="noreferrer">자료 열기 ↗</a></p>}<small>✏️ {r.author_name}</small><ReportComments report={r} joinCode={joinCode} setJoinCode={setJoinCode} onNotice={setNotice}/></article>)}</div>
+        <div className="all-reports">{allVisible.filter(r=>!filterType||r.climate_type===filterType).map(r=><article className="report-card" key={r.id}><span className="type-pill">{r.climate_type === "기타" ? `기타 · ${r.climate_type_detail || "직접 입력"}` : r.climate_type}</span><h3>{r.country_name_ko}</h3><h4>{r.problem}</h4>{r.impact && <p>{r.impact}</p>}<div className="solution"><b>🌿 해결 방법</b><p>{r.solution || "아직 해결 방법이 제시되지 않았어요. 댓글로 새로운 방법을 제안해 보세요."}</p></div>{r.action && <p className="action-line">우리의 실천: {r.action}</p>}{r.source_url && <p className="source-line">참고 자료: <a href={r.source_url} target="_blank" rel="noreferrer">자료 열기 ↗</a></p>}<small>✏️ {r.author_name}</small><ReportComments report={r} joinCode={joinCode} onNotice={setNotice}/></article>)}</div>
       </section>}
 
       {tab === "admin" && <section className="content-section">
         <span className="eyebrow">TEACHER SPACE</span><h2>교사용 관리 화면</h2>
         {!adminMode ? <div className="login-card"><h3>🔐 관리자 로그인</h3><p>교사용 관리자 비밀번호를 입력해 주세요.</p><input type="password" placeholder="관리자 비밀번호" value={adminPassword} onChange={e=>setAdminPassword(e.target.value)}/><button className="primary-btn" onClick={loadAdmin}>관리자 접속</button><div className="divider-text">학생 참여 코드는 기록 등록 시 사용합니다.</div></div> :
-        <><div className="admin-summary"><b>전체 {adminRows.length}건</b><span>승인 대기 {adminRows.filter(r=>r.status==="pending").length}건</span></div><div className="admin-list">{adminRows.map(r=><article className="admin-item" key={r.id}><div><span className={`status ${r.status}`}>{r.status==="pending"?"검토 대기":r.status==="approved"?"공개 중":"반려"}</span><b>{r.country_name_ko} · {r.climate_type}{r.climate_type === "기타" && r.climate_type_detail ? ` (${r.climate_type_detail})` : ""}</b><p>{r.problem}</p><small>작성자: {r.author_name}</small></div><div className="admin-actions"><button onClick={()=>updateStatus(r.id,"approved")}>승인</button><button onClick={()=>updateStatus(r.id,"rejected")}>반려</button><button className="danger" onClick={()=>deleteReport(r.id)}>삭제</button></div></article>)}</div></>}
+        <><div className="teacher-stats">
+          <div><small>전체 조사 기록</small><b>{adminRows.length}<i>건</i></b></div>
+          <div><small>승인된 기록</small><b>{adminRows.filter(r=>r.status==="approved").length}<i>건</i></b></div>
+          <div><small>승인 대기</small><b>{adminRows.filter(r=>r.status==="pending").length}<i>건</i></b></div>
+          <div><small>조사 국가</small><b>{new Set(adminRows.map(r=>r.country_code)).size}<i>개국</i></b></div>
+          <div><small>해결 방법이 작성된 기록</small><b>{adminRows.filter(r=>String(r.solution||"").trim()).length}<i>건</i></b></div>
+        </div><p className="teacher-stats-note">이 통계는 교사용 관리자 로그인 후에만 표시됩니다.</p><div className="admin-summary"><b>전체 {adminRows.length}건</b><span>승인 대기 {adminRows.filter(r=>r.status==="pending").length}건</span></div><div className="admin-list">{adminRows.map(r=><article className="admin-item" key={r.id}><div><span className={`status ${r.status}`}>{r.status==="pending"?"검토 대기":r.status==="approved"?"공개 중":"반려"}</span><b>{r.country_name_ko} · {r.climate_type}{r.climate_type === "기타" && r.climate_type_detail ? ` (${r.climate_type_detail})` : ""}</b><p>{r.problem}</p><small>작성자: {r.author_name}</small></div><div className="admin-actions"><button onClick={()=>updateStatus(r.id,"approved")}>승인</button><button onClick={()=>updateStatus(r.id,"rejected")}>반려</button><button className="danger" onClick={()=>deleteReport(r.id)}>삭제</button></div></article>)}</div></>}
       </section>}
     </main>
 
     <footer><b>🌏 지구를 잇다</b><span>작은 관심이 모여 지구의 내일을 바꿉니다.</span></footer>
+
+    {!classCodeReady && <div className="class-gate-backdrop">
+      <form className="class-gate-card" onSubmit={e=>{e.preventDefault();verifyAndEnterClass();}}>
+        <div className="gate-icon">🌏</div>
+        <span className="eyebrow">WELCOME TO OUR CLASS</span>
+        <h2>우리 반 탐구 공간에 오신 걸 환영해요!</h2>
+        <p>선생님이 알려주신 학급 참여 코드를 처음 한 번 입력해 주세요. 이 기기에서는 다음 접속부터 다시 묻지 않아요.</p>
+        <input autoFocus value={classCodeInput} onChange={e=>setClassCodeInput(e.target.value)} placeholder="학급 참여 코드" aria-label="학급 참여 코드"/>
+        {classCodeError && <div className="gate-error">{classCodeError}</div>}
+        <button className="primary-btn full" type="submit" disabled={classCodeChecking}>{classCodeChecking ? "확인하는 중..." : "참여하기"}</button>
+        <small>학급 참여 코드는 이 기기의 브라우저에 저장됩니다.</small>
+      </form>
+    </div>}
 
     {showForm && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false);}}>
       <form className="form-modal" onSubmit={submitReport}>
         <button type="button" className="close-btn" onClick={()=>setShowForm(false)}>×</button>
         <span className="eyebrow">ADD YOUR DISCOVERY</span><h2>{selected.name} 조사 기록</h2><p className="section-intro">조사한 내용을 차근차근 입력해 주세요.</p>
         <label>학생 이름<input required value={form.author_name} onChange={e=>setField("author_name",e.target.value)} placeholder="이름을 입력하세요"/></label>
-        <label>학급 참여 코드<input required value={joinCode} onChange={e=>setJoinCode(e.target.value)} placeholder="선생님이 알려주신 코드"/></label>
         <label>기후 위기 유형<select value={form.climate_type} onChange={e=>{setField("climate_type",e.target.value);setField("climate_type_detail","");}}>{TYPES.map(t=><option key={t}>{t}</option>)}</select></label>
         {form.climate_type === "기타" && <label>기후 위기 유형 직접 입력<input required value={form.climate_type_detail} onChange={e=>setField("climate_type_detail",e.target.value)} placeholder="예: 해양 산성화" maxLength="60"/></label>}
         <label>어떤 문제가 발생하고 있나요?<textarea required rows="3" value={form.problem} onChange={e=>setField("problem",e.target.value)} placeholder="구체적인 기후 위기 사례를 적어 보세요."/></label>
