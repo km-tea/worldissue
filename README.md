@@ -31,3 +31,17 @@
 - 1차 버전은 학급 코드와 관리자 비밀번호 기반의 초기 프로토타입입니다.
 - 실제 학생 정보를 운영하기 전에는 학생별 인증, 관리자 세션, 요청 제한, 파일 업로드 검증, 개인정보 최소 수집 등 보안 강화를 진행해야 합니다.
 - 현재 이미지 업로드 UI는 다음 개발 단계에서 연결합니다.
+
+
+## Netlify secrets scanning
+`netlify.toml` excludes `node_modules/**` from secrets scanning because the reported match was inside the bundled esbuild executable. Scanning of the rest of the repository and build output remains enabled. Do not put real secrets in source files.
+
+
+## 수정 사항 (v2)
+- Netlify secrets scanning의 false-positive 경로를 `node_modules/**`로 한정해 제외했습니다. 나머지 저장소/빌드 출력 검사는 계속 활성화됩니다.
+- `netlify.toml`의 TOML 테이블 순서를 바로잡았습니다. `[build]` 설정과 `[build.environment]` 설정이 서로 섞이지 않습니다.
+- 국가 경계 GeoJSON URL을 저장소의 현재 기본 브랜치 `main`으로 수정했습니다.
+- 지도 데이터가 실제 GeoJSON FeatureCollection인지 확인한 뒤 렌더링합니다.
+- Neon 연결 후 조사 기록이 0건이어도 데모 기록이 남지 않도록 수정했습니다.
+
+세계 경계 데이터 스키마와 속성(`name`, `ISO3166-1-Alpha-3`)은 datasets/geo-countries 저장소 문서에 맞춰 사용합니다.

@@ -4,7 +4,8 @@ import countries from "i18n-iso-countries";
 import koLocale from "i18n-iso-countries/langs/ko.json";
 countries.registerLocale(koLocale);
 
-const GEO_URL = "https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson";
+// Public country-boundary GeoJSON. The file contains ISO alpha-3 properties.
+const GEO_URL = "https://raw.githubusercontent.com/datasets/geo-countries/main/data/countries.geojson";
 const TYPES = ["폭염","가뭄","홍수","산불","빙하 감소","태풍·폭풍","생태계 파괴","해수면 상승"];
 const DEMO = [
   { id:"demo-1", country_code:"BGD", country_name_ko:"방글라데시", author_name:"예시 학생", climate_type:"홍수", problem:"해수면 상승과 집중호우로 저지대 지역의 침수 위험이 커지고 있습니다.", impact:"주거지와 농경지가 침수되고 식수 확보가 어려워질 수 있습니다.", solution:"홍수 예보 체계와 대피 시설을 강화하고 맹그로브 숲을 보호합니다.", action:"기후 위기와 해안 생태계의 관계를 더 조사합니다.", source_url:"", status:"approved", demo:true },
@@ -14,7 +15,8 @@ const DEMO = [
 
 function getCode(feature) {
   const p = feature.properties || {};
-  return p["ISO3166-1-Alpha-3"] || p.ISO_A3 || p.ADM0_A3 || p.iso_a3 || p.ISO3 || "";
+  return p["ISO3166-1-Alpha-3"] || p["ISO3166-1-Alpha-3"]?.toUpperCase()
+    || p.ISO_A3 || p.ADM0_A3 || p.iso_a3 || p.ISO3 || p.ADM0_A3_US || "";
 }
 function getName(feature) {
   const p = feature.properties || {};
@@ -55,7 +57,7 @@ function CountryMap({ geo, reports, selected, onSelect, filterType }) {
       attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
     />
-    {geo && <GeoJSON key={`${selected?.code || "none"}-${filterType || "all"}-${reports.length}`} data={geo} style={style} onEachFeature={onEach} />}
+    {geo && <GeoJSON key={`${selected?.code || "none"}-${filterType || "all"}-${reports.length}-${geo.features?.length || 0}`} data={geo} style={style} onEachFeature={onEach} />}
     <MapResize selected={selected} />
   </MapContainer>;
 }
@@ -75,10 +77,22 @@ export default function App() {
   const [form, setForm] = useState({ author_name:"", climate_type:"홍수", problem:"", impact:"", solution:"", action:"", source_url:"" });
 
   useEffect(() => {
-    fetch(GEO_URL).then(r => r.json()).then(setGeo).catch(() => setNotice("세계 지도 데이터를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."));
-    fetch("/api/reports").then(r => r.ok ? r.json() : []).then(rows => {
-      if (Array.isArray(rows) && rows.length) { setReports(rows); setNotice("Neon 데이터베이스에서 조사 기록을 불러왔습니다."); }
-    }).catch(() => {});
+    fetch(GEO_URL)
+      .then(r => { if (!r.ok) throw new Error("지도 데이터 응답 오류"); return r.json(); })
+      .then(data => {
+        if (data?.type !== "FeatureCollection" || !Array.isArray(data.features)) throw new Error("GeoJSON 형식이 올바르지 않습니다.");
+        setGeo(data);
+      })
+      .catch(() => setNotice("세계 지도 경계 데이터를 불러오지 못했습니다. 잠시 후 새로고침해 주세요."));
+    fetch("/api/reports")
+      .then(r => r.ok ? r.json() : Promise.reject(new Error("API not ready")))
+      .then(rows => {
+        if (Array.isArray(rows)) {
+          setReports(rows);
+          setNotice("Neon 데이터베이스 연결 완료: 학급 조사 기록을 불러왔습니다.");
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const selectedReports = reports.filter(r => r.country_code === selected?.code && r.status === "approved");
