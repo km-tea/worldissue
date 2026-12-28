@@ -103,17 +103,16 @@ function ReportComments({ report, joinCode, onNotice }) {
     return () => { active = false; };
   }, [report.id]);
   async function requestCommentAdvice() {
-    if (!content.trim()) { onNotice("먼저 댓글에 다루고 싶은 문제나 생각을 적어 주세요."); return; }
+    if (!author.trim()) { onNotice("AI 힌트를 받으려면 먼저 이름을 입력해 주세요."); return; }
+    if (!joinCode.trim()) { onNotice("학급 참여 코드 확인이 필요합니다. 새로고침 후 다시 접속해 주세요."); return; }
     setAiLoading(true); setAiAdvice("");
     try {
       const res = await fetch("/api/ai-advice", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-class-code": joinCode },
         body: JSON.stringify({
-          country: report.country_name_ko,
-          climate_type: report.climate_type === "기타" ? (report.climate_type_detail || "기타") : report.climate_type,
-          problem: `${report.problem}\n학생의 추가 생각 또는 질문: ${content}`,
-          impact: report.impact || ""
+          report_id: report.id,
+          author_name: author.trim()
         })
       });
       const data = await res.json();
@@ -250,8 +249,9 @@ export default function App() {
     try {
       const res = await fetch("/api/ai-advice", {
         method:"POST",
-        headers:{ "Content-Type":"application/json" },
+        headers:{ "Content-Type":"application/json", "x-class-code": joinCode },
         body:JSON.stringify({
+          author_name: form.author_name.trim(),
           country:selected.name,
           climate_type:form.climate_type === "기타" ? form.climate_type_detail : form.climate_type,
           problem:form.problem,
