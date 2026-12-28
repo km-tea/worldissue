@@ -1,0 +1,220 @@
+import { useEffect, useMemo, useState } from "react";
+import { GeoJSON, MapContainer, TileLayer, useMap } from "react-leaflet";
+import countries from "i18n-iso-countries";
+import koLocale from "i18n-iso-countries/langs/ko.json";
+countries.registerLocale(koLocale);
+
+const GEO_URL = "https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson";
+const TYPES = ["폭염","가뭄","홍수","산불","빙하 감소","태풍·폭풍","생태계 파괴","해수면 상승"];
+const DEMO = [
+  { id:"demo-1", country_code:"BGD", country_name_ko:"방글라데시", author_name:"예시 학생", climate_type:"홍수", problem:"해수면 상승과 집중호우로 저지대 지역의 침수 위험이 커지고 있습니다.", impact:"주거지와 농경지가 침수되고 식수 확보가 어려워질 수 있습니다.", solution:"홍수 예보 체계와 대피 시설을 강화하고 맹그로브 숲을 보호합니다.", action:"기후 위기와 해안 생태계의 관계를 더 조사합니다.", source_url:"", status:"approved", demo:true },
+  { id:"demo-2", country_code:"AUS", country_name_ko:"오스트레일리아", author_name:"예시 학생", climate_type:"산불", problem:"고온과 건조한 날씨가 산불 위험을 높일 수 있습니다.", impact:"숲과 야생동물의 서식지가 피해를 입습니다.", solution:"산불 감시와 조기 경보를 강화하고 숲을 지속적으로 관리합니다.", action:"에너지 절약과 산림 보호의 중요성을 알립니다.", source_url:"", status:"approved", demo:true },
+  { id:"demo-3", country_code:"KEN", country_name_ko:"케냐", author_name:"예시 학생", climate_type:"가뭄", problem:"강수량 변화와 긴 건기가 물 부족을 심화시킬 수 있습니다.", impact:"농작물 생산과 가축 사육, 식수 공급에 어려움이 생깁니다.", solution:"빗물 저장 시설과 물 절약형 농업을 확대합니다.", action:"물을 아껴 쓰고 물 부족 지역의 사례를 더 알아봅니다.", source_url:"", status:"approved", demo:true }
+];
+
+function getCode(feature) {
+  const p = feature.properties || {};
+  return p["ISO3166-1-Alpha-3"] || p.ISO_A3 || p.ADM0_A3 || p.iso_a3 || p.ISO3 || "";
+}
+function getName(feature) {
+  const p = feature.properties || {};
+  const english = p.ADMIN || p.name || p.NAME || p.ADMIN_EN || "국가";
+  const alpha2 = countries.alpha3ToAlpha2(getCode(feature));
+  return (alpha2 && countries.getName(alpha2, "ko")) || english;
+}
+function MapResize({ selected }) {
+  const map = useMap();
+  useEffect(() => { setTimeout(() => map.invalidateSize(), 100); }, [selected, map]);
+  return null;
+}
+function CountryMap({ geo, reports, selected, onSelect, filterType }) {
+  const counts = useMemo(() => {
+    const c = {};
+    reports.filter(r => r.status === "approved").forEach(r => {
+      if (!filterType || r.climate_type === filterType) c[r.country_code] = (c[r.country_code] || 0) + 1;
+    });
+    return c;
+  }, [reports, filterType]);
+  const style = f => {
+    const code = getCode(f);
+    const count = counts[code] || 0;
+    return {
+      fillColor: count >= 3 ? "#24865d" : count ? "#9bc9a7" : "#e5e9e1",
+      weight: selected?.code === code ? 2.5 : 0.7,
+      color: selected?.code === code ? "#f0a83a" : "#aab5a7",
+      fillOpacity: 0.9
+    };
+  };
+  const onEach = (feature, layer) => {
+    const code = getCode(feature);
+    layer.bindTooltip(getName(feature), { sticky: true });
+    layer.on({ click: () => onSelect({ code, name: getName(feature) }) });
+  };
+  return <MapContainer center={[18, 8]} zoom={2} minZoom={2} maxZoom={6} scrollWheelZoom>
+    <TileLayer
+      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+    />
+    {geo && <GeoJSON key={`${selected?.code || "none"}-${filterType || "all"}-${reports.length}`} data={geo} style={style} onEachFeature={onEach} />}
+    <MapResize selected={selected} />
+  </MapContainer>;
+}
+
+export default function App() {
+  const [geo, setGeo] = useState(null);
+  const [reports, setReports] = useState(DEMO);
+  const [selected, setSelected] = useState({ code:"BGD", name:"방글라데시" });
+  const [tab, setTab] = useState("map");
+  const [filterType, setFilterType] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [notice, setNotice] = useState("예시 자료가 표시되고 있습니다. Neon을 연결하면 실제 학급 기록을 불러옵니다.");
+  const [joinCode, setJoinCode] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminMode, setAdminMode] = useState(false);
+  const [adminRows, setAdminRows] = useState([]);
+  const [form, setForm] = useState({ author_name:"", climate_type:"홍수", problem:"", impact:"", solution:"", action:"", source_url:"" });
+
+  useEffect(() => {
+    fetch(GEO_URL).then(r => r.json()).then(setGeo).catch(() => setNotice("세계 지도 데이터를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."));
+    fetch("/api/reports").then(r => r.ok ? r.json() : []).then(rows => {
+      if (Array.isArray(rows) && rows.length) { setReports(rows); setNotice("Neon 데이터베이스에서 조사 기록을 불러왔습니다."); }
+    }).catch(() => {});
+  }, []);
+
+  const selectedReports = reports.filter(r => r.country_code === selected?.code && r.status === "approved");
+  const allVisible = reports.filter(r => r.status === "approved");
+  const setField = (k,v) => setForm(old => ({ ...old, [k]:v }));
+
+  async function submitReport(e) {
+    e.preventDefault();
+    if (!form.author_name.trim() || !form.problem.trim() || !form.solution.trim()) return;
+    const payload = { ...form, country_code:selected.code, country_name_ko:selected.name };
+    try {
+      const res = await fetch("/api/reports", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "x-class-code":joinCode },
+        body:JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "등록에 실패했습니다.");
+      setNotice(data.message || "조사 기록을 등록했습니다.");
+    } catch (err) {
+      setNotice(err.message.includes("Failed to fetch") ? "서버 연결 전 미리보기입니다. Neon과 학급 참여 코드를 연결하면 저장됩니다." : err.message);
+    }
+    setShowForm(false);
+    setForm({ author_name:"", climate_type:"홍수", problem:"", impact:"", solution:"", action:"", source_url:"" });
+  }
+
+  async function loadAdmin() {
+    try {
+      const res = await fetch("/api/admin-reports", { headers:{ "x-admin-password":adminPassword } });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "관리자 인증에 실패했습니다.");
+      setAdminRows(data); setAdminMode(true); setTab("admin");
+    } catch (e) { setNotice(e.message); }
+  }
+  async function updateStatus(id, status) {
+    const res = await fetch("/api/reports", { method:"PATCH", headers:{ "Content-Type":"application/json", "x-admin-password":adminPassword }, body:JSON.stringify({id,status}) });
+    if (res.ok) { setAdminRows(rows => rows.map(r => r.id === id ? {...r,status} : r)); setNotice("기록 상태를 변경했습니다."); }
+  }
+  async function deleteReport(id) {
+    if (!confirm("이 조사 기록을 삭제할까요?")) return;
+    const res = await fetch("/api/reports", { method:"DELETE", headers:{ "Content-Type":"application/json", "x-admin-password":adminPassword }, body:JSON.stringify({id}) });
+    if (res.ok) { setAdminRows(rows => rows.filter(r => r.id !== id)); setNotice("기록을 삭제했습니다."); }
+  }
+
+  const totalCountries = new Set(allVisible.map(r => r.country_code)).size;
+  return <div className="app-shell">
+    <header className="topbar">
+      <a className="brand" href="#" onClick={() => {setTab("map");setAdminMode(false);}}>
+        <span className="brand-mark">🌏</span><span><b>지구를 잇다</b><small>세계 기후 위기 지도</small></span>
+      </a>
+      <nav>
+        <button className={tab==="map"?"active":""} onClick={() => setTab("map")}>세계 지도</button>
+        <button className={tab==="reports"?"active":""} onClick={() => setTab("reports")}>우리 반 기록</button>
+        <button className={tab==="admin"?"active":""} onClick={() => setTab("admin")}>교사용</button>
+      </nav>
+    </header>
+
+    <main>
+      <section className="hero">
+        <div>
+          <span className="eyebrow">OUR PLANET, OUR ACTION</span>
+          <h1>세계의 기후 위기를 발견하고<br/><em>우리의 해결책</em>을 이어 보세요.</h1>
+          <p>나라를 선택해 기후 위기 사례를 살펴보고, 우리 반의 생각을 세계 지도에 모아 봐요.</p>
+        </div>
+        <div className="hero-art">🌱<span>🌍</span>💧</div>
+      </section>
+
+      <section className="stats">
+        <div><small>우리 반 조사 기록</small><b>{allVisible.length + (reports.length===DEMO.length?0:0)}<i>건</i></b></div>
+        <div><small>기록이 있는 국가</small><b>{totalCountries}<i>개국</i></b></div>
+        <div><small>함께 찾는 해결책</small><b>{allVisible.filter(r=>r.solution).length}<i>개</i></b></div>
+      </section>
+
+      {notice && <div className="notice"><span>💡</span>{notice}<button onClick={() => setNotice("")}>×</button></div>}
+
+      {tab === "map" && <section className="workspace">
+        <div className="map-heading">
+          <div><span className="eyebrow">EXPLORE THE WORLD</span><h2>어느 나라를 탐험해 볼까요?</h2></div>
+          <select value={filterType} onChange={e=>setFilterType(e.target.value)}><option value="">모든 기후 위기</option>{TYPES.map(t=><option key={t}>{t}</option>)}</select>
+        </div>
+        <div className="map-layout">
+          <div className="map-card">
+            <div className="map-legend"><span><i className="dot none"></i>기록 없음</span><span><i className="dot one"></i>기록 있음</span><span><i className="dot many"></i>기록 많음</span></div>
+            <div className="map-wrap">
+              {geo ? <CountryMap geo={geo} reports={reports} selected={selected} onSelect={setSelected} filterType={filterType}/> : <div className="map-loading">🌍 세계 지도를 불러오는 중...</div>}
+            </div>
+            <p className="map-hint">지도의 나라를 클릭하면 해당 국가의 조사 기록을 볼 수 있어요.</p>
+          </div>
+          <aside className="country-panel">
+            <div className="country-title"><span className="country-globe">🌐</span><div><small>선택한 탐험 국가</small><h3>{selected?.name || "국가를 선택하세요"}</h3></div></div>
+            <div className="country-count"><b>{selectedReports.length}</b><span>개의 승인된 조사 기록</span></div>
+            <div className="report-list">
+              {selectedReports.length ? selectedReports.map(r=><article className="report-card" key={r.id}>
+                <span className="type-pill">{r.climate_type}</span><h4>{r.problem}</h4>
+                {r.impact && <p>{r.impact}</p>}
+                <div className="solution"><b>🌿 해결 방법</b><p>{r.solution}</p></div>
+                {r.action && <p className="action-line">우리의 실천: {r.action}</p>}
+                <small>✏️ {r.author_name}</small>
+              </article>) : <div className="empty-state"><span>🧭</span><b>아직 등록된 기록이 없어요.</b><p>이 나라의 기후 위기를 조사해 첫 번째 기록을 남겨 보세요!</p></div>}
+            </div>
+            <button className="primary-btn full" onClick={() => setShowForm(true)}>＋ 이 나라 조사 기록하기</button>
+          </aside>
+        </div>
+      </section>}
+
+      {tab === "reports" && <section className="content-section">
+        <span className="eyebrow">OUR CLASS COLLECTION</span><h2>우리 반의 세계 기후 기록</h2>
+        <p className="section-intro">친구들이 조사한 나라와 기후 위기 해결책을 함께 살펴보세요.</p>
+        <div className="filter-row"><select value={filterType} onChange={e=>setFilterType(e.target.value)}><option value="">모든 유형</option>{TYPES.map(t=><option key={t}>{t}</option>)}</select></div>
+        <div className="all-reports">{allVisible.filter(r=>!filterType||r.climate_type===filterType).map(r=><article className="report-card" key={r.id}><span className="type-pill">{r.climate_type}</span><h3>{r.country_name_ko}</h3><h4>{r.problem}</h4><p>{r.impact}</p><div className="solution"><b>🌿 해결 방법</b><p>{r.solution}</p></div><small>✏️ {r.author_name}</small></article>)}</div>
+      </section>}
+
+      {tab === "admin" && <section className="content-section">
+        <span className="eyebrow">TEACHER SPACE</span><h2>교사용 관리 화면</h2>
+        {!adminMode ? <div className="login-card"><h3>🔐 관리자 로그인</h3><p>교사용 관리자 비밀번호를 입력해 주세요.</p><input type="password" placeholder="관리자 비밀번호" value={adminPassword} onChange={e=>setAdminPassword(e.target.value)}/><button className="primary-btn" onClick={loadAdmin}>관리자 접속</button><div className="divider-text">학생 참여 코드는 기록 등록 시 사용합니다.</div></div> :
+        <><div className="admin-summary"><b>전체 {adminRows.length}건</b><span>승인 대기 {adminRows.filter(r=>r.status==="pending").length}건</span></div><div className="admin-list">{adminRows.map(r=><article className="admin-item" key={r.id}><div><span className={`status ${r.status}`}>{r.status==="pending"?"검토 대기":r.status==="approved"?"공개 중":"반려"}</span><b>{r.country_name_ko} · {r.climate_type}</b><p>{r.problem}</p><small>작성자: {r.author_name}</small></div><div className="admin-actions"><button onClick={()=>updateStatus(r.id,"approved")}>승인</button><button onClick={()=>updateStatus(r.id,"rejected")}>반려</button><button className="danger" onClick={()=>deleteReport(r.id)}>삭제</button></div></article>)}</div></>}
+      </section>}
+    </main>
+
+    <footer><b>🌏 지구를 잇다</b><span>작은 관심이 모여 지구의 내일을 바꿉니다.</span></footer>
+
+    {showForm && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false);}}>
+      <form className="form-modal" onSubmit={submitReport}>
+        <button type="button" className="close-btn" onClick={()=>setShowForm(false)}>×</button>
+        <span className="eyebrow">ADD YOUR DISCOVERY</span><h2>{selected.name} 조사 기록</h2><p className="section-intro">조사한 내용을 차근차근 입력해 주세요.</p>
+        <label>학생 이름<input required value={form.author_name} onChange={e=>setField("author_name",e.target.value)} placeholder="이름을 입력하세요"/></label>
+        <label>학급 참여 코드<input required value={joinCode} onChange={e=>setJoinCode(e.target.value)} placeholder="선생님이 알려주신 코드"/></label>
+        <label>기후 위기 유형<select value={form.climate_type} onChange={e=>setField("climate_type",e.target.value)}>{TYPES.map(t=><option key={t}>{t}</option>)}</select></label>
+        <label>어떤 문제가 발생하고 있나요?<textarea required rows="3" value={form.problem} onChange={e=>setField("problem",e.target.value)} placeholder="구체적인 기후 위기 사례를 적어 보세요."/></label>
+        <label>어떤 피해가 발생하나요?<textarea rows="2" value={form.impact} onChange={e=>setField("impact",e.target.value)} placeholder="사람과 자연에 미치는 영향을 적어 보세요."/></label>
+        <label>해결 방법은 무엇인가요?<textarea required rows="3" value={form.solution} onChange={e=>setField("solution",e.target.value)} placeholder="국가나 지역사회가 할 수 있는 해결 방법을 적어 보세요."/></label>
+        <label>우리가 실천할 수 있는 일<textarea rows="2" value={form.action} onChange={e=>setField("action",e.target.value)} placeholder="우리 생활에서 할 수 있는 일을 적어 보세요."/></label>
+        <label>참고 자료 주소<input type="url" value={form.source_url} onChange={e=>setField("source_url",e.target.value)} placeholder="https://"/></label>
+        <div className="form-note">등록한 기록은 선생님의 검토와 승인 후 학급 세계 지도에 공개됩니다.</div>
+        <button className="primary-btn full" type="submit">조사 기록 제출하기</button>
+      </form>
+    </div>}
+  </div>;
+}
