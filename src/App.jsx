@@ -68,7 +68,7 @@ function CountryMap({ geo, reports, selected, onSelect, filterType }) {
   return <MapContainer center={[18, 8]} zoom={2} minZoom={2} maxZoom={6} scrollWheelZoom>
     <TileLayer
       attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-      url="https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png"
+      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
     />
     {geo && <GeoJSON key={`${selected?.code || "none"}-${filterType || "all"}-${reports.length}-${geo.features?.length || 0}`} data={geo} style={style} onEachFeature={onEach} />}
     {markers.map(marker => <Marker
@@ -93,6 +93,7 @@ function ReportComments({ report, joinCode, onNotice }) {
   const [sending, setSending] = useState(false);
   const [aiAdvice, setAiAdvice] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiRemaining, setAiRemaining] = useState(null);
   useEffect(() => {
     let active = true;
     fetch(`/api/comments?report_id=${encodeURIComponent(report.id)}`)
@@ -173,6 +174,7 @@ export default function App() {
   const [form, setForm] = useState({ author_name:"", climate_type:"홍수", climate_type_detail:"", problem:"", impact:"", solution:"", action:"", source_url:"" });
   const [aiAdvice, setAiAdvice] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiRemaining, setAiRemaining] = useState(null);
 
   useEffect(() => {
     fetch(GEO_URL)
@@ -384,6 +386,7 @@ export default function App() {
           <div><b>💡 해결 방법이 잘 떠오르지 않나요?</b><p>AI 선생님에게 이 나라의 문제를 설명하고 초등학생 눈높이의 해결 방법 힌트를 받아 보세요.</p></div>
           <button type="button" className="ai-btn" onClick={requestAiAdvice} disabled={aiLoading}>{aiLoading ? "생각하는 중..." : "✨ AI에게 해결 방법 힌트 받기"}</button>
           {aiAdvice && <div className="ai-advice"><b>AI가 제안하는 생각거리</b><div>{aiAdvice}</div><button type="button" onClick={()=>setField("solution",form.solution ? `${form.solution}\\n\\n${aiAdvice}` : aiAdvice)}>해결 방법 칸에 옮기기</button></div>}
+          {typeof aiRemaining === "number" && <small className="ai-remaining">오늘 남은 AI 호출: {aiRemaining}회</small>}
           <small>AI의 답변은 참고용이에요. 자료를 확인하고 내 생각으로 다시 정리해 보세요.</small>
         </div>
         <label>우리가 실천할 수 있는 일<textarea rows="2" value={form.action} onChange={e=>setField("action",e.target.value)} placeholder="우리 생활에서 할 수 있는 일을 적어 보세요."/></label>
