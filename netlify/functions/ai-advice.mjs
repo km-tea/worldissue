@@ -27,17 +27,22 @@ export async function handler(event) {
 4. 위험하거나 학생이 직접 해서는 안 되는 행동은 제안하지 마.
 5. 답변 마지막에 "자료를 찾아 사실을 확인하고, 내 말로 다시 정리해 보세요."라고 덧붙여.
 6. 전체 답변은 쉬운 표현으로 180~250자 정도로 작성해.`;
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent", {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.5, maxOutputTokens: 500 } })
     });
-    const result = await response.json();
+    const raw = await response.text();
+    let result = {};
+    try { result = raw ? JSON.parse(raw) : {}; } catch { result = {}; }
     if (!response.ok) {
-      const message = result?.error?.message || "Gemini API 요청에 실패했습니다.";
+      const providerMessage = result?.error?.message;
+      const message = providerMessage
+        ? `Gemini API 오류 (${response.status}): ${providerMessage}`
+        : `Gemini API가 응답하지 않았습니다. (HTTP ${response.status}) 잠시 후 다시 시도해 주세요.`;
       return json(response.status === 429 ? 429 : 502, { error: message });
     }
-    const advice = result?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\\n").trim();
+    const advice = result?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n").trim();
     if (!advice) return json(502, { error: "AI 답변을 받아오지 못했습니다. 잠시 후 다시 시도해 주세요." });
     return json(200, { advice });
   } catch (e) {

@@ -67,8 +67,8 @@ function CountryMap({ geo, reports, selected, onSelect, filterType }) {
   };
   return <MapContainer center={[18, 8]} zoom={2} minZoom={2} maxZoom={6} scrollWheelZoom>
     <TileLayer
-      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      url="https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png"
     />
     {geo && <GeoJSON key={`${selected?.code || "none"}-${filterType || "all"}-${reports.length}-${geo.features?.length || 0}`} data={geo} style={style} onEachFeature={onEach} />}
     {markers.map(marker => <Marker
@@ -146,7 +146,7 @@ function ReportComments({ report, joinCode, onNotice }) {
     <form className="comment-form" onSubmit={submit}>
       <input aria-label="댓글 작성자" value={author} onChange={e=>setAuthor(e.target.value)} placeholder="이름" maxLength="30" required />
       <textarea aria-label="새로운 해결 방안" value={content} onChange={e=>setContent(e.target.value)} placeholder="이 기록을 읽고 생각한 새로운 해결 방법이나 궁금한 점을 적어 보세요." rows="2" maxLength="1000" required />
-      <button type="button" className="comment-ai-btn" onClick={requestCommentAdvice} disabled={aiLoading || !content.trim()}>{aiLoading ? "AI가 생각하는 중..." : "✨ AI에게 해결 방안 힌트 받기"}</button>
+      <button type="button" className="comment-ai-btn" onClick={requestCommentAdvice} disabled={aiLoading}>{aiLoading ? "AI가 생각하는 중..." : "✨ AI에게 해결 방안 힌트 받기"}</button>
       {aiAdvice && <div className="ai-advice comment-ai-advice"><b>AI가 제안하는 생각거리</b><div>{aiAdvice}</div><button type="button" onClick={()=>setContent(old => `${old}\n\n[AI 힌트를 참고한 생각] ${aiAdvice}`)}>댓글에 힌트 반영하기</button></div>}
       <button type="submit" disabled={sending}>{sending ? "등록 중..." : "댓글 등록"}</button>
     </form>
@@ -382,7 +382,7 @@ export default function App() {
         <label>해결 방법은 무엇인가요? <span className="optional-label">선택</span><textarea rows="3" value={form.solution} onChange={e=>setField("solution",e.target.value)} placeholder="국가나 지역사회가 할 수 있는 해결 방법을 적어 보세요."/></label>
         <div className="ai-helper">
           <div><b>💡 해결 방법이 잘 떠오르지 않나요?</b><p>AI 선생님에게 이 나라의 문제를 설명하고 초등학생 눈높이의 해결 방법 힌트를 받아 보세요.</p></div>
-          <button type="button" className="ai-btn" onClick={requestAiAdvice} disabled={aiLoading || !form.problem.trim()}>{aiLoading ? "생각하는 중..." : "✨ AI에게 해결 방법 힌트 받기"}</button>
+          <button type="button" className="ai-btn" onClick={requestAiAdvice} disabled={aiLoading}>{aiLoading ? "생각하는 중..." : "✨ AI에게 해결 방법 힌트 받기"}</button>
           {aiAdvice && <div className="ai-advice"><b>AI가 제안하는 생각거리</b><div>{aiAdvice}</div><button type="button" onClick={()=>setField("solution",form.solution ? `${form.solution}\\n\\n${aiAdvice}` : aiAdvice)}>해결 방법 칸에 옮기기</button></div>}
           <small>AI의 답변은 참고용이에요. 자료를 확인하고 내 생각으로 다시 정리해 보세요.</small>
         </div>
